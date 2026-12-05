@@ -1,5 +1,5 @@
 // Para publicar uma nova versão: edite os arquivos, aumente o número abaixo e faça o push.
-const CACHE = "caderno-al-v10";
+const CACHE = "caderno-al-v11";
 const ASSETS = [
   "./",
   "index.html",
@@ -46,6 +46,26 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+
+const ESPERA = 3000;
+function salvo(req) {
+  return caches.match(req, { ignoreSearch: true }).then((m) => m || caches.match("index.html"));
+}
+function novaOuSalva(req) {
+  return new Promise((resolve) => {
+    let feito = false;
+    const fim = (r) => { if (!feito && r) { feito = true; resolve(r); } };
+    const timer = setTimeout(() => { salvo(req).then(fim); }, ESPERA);
+    fetch(new Request(req, { cache: "no-cache" }))
+      .then((res) => {
+        clearTimeout(timer);
+        if (res && res.ok) { const copia = res.clone(); caches.open(CACHE).then((c) => c.put(req, copia)); }
+        fim(res);
+      })
+      .catch(() => { clearTimeout(timer); salvo(req).then((r) => { if (r) fim(r); else resolve(Response.error()); }); });
+  });
+}
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
@@ -57,6 +77,14 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(new Request(req, { cache: "no-cache" })).catch(() => caches.match(req, { ignoreSearch: true })));
     return;
   }
+  // Páginas e código do app (index, nuvem.js, manifest): tentam a internet primeiro e,
+  // se ela demorar mais de 3 segundos ou faltar, abrem a cópia salva. Assim uma versão
+  // nova aparece na hora, sem esperar o aparelho trocar o cache.
+  if (req.mode === "navigate" || /\/(index\.html|nuvem\.js|manifest\.webmanifest)$/.test(url.pathname)) {
+    e.respondWith(novaOuSalva(req));
+    return;
+  }
+  // Imagens, fontes, ícones, logo e bibliotecas: saem direto do aparelho (troque o CACHE ao mudar algum).
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;
