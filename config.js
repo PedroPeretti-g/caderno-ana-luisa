@@ -5,6 +5,6 @@
    Use SOMENTE a chave "publishable" (antiga "anon"). NUNCA coloque aqui a
    chave "secret" nem "service_role": ela dá acesso total aos dados. */
 window.CADERNO_CONFIG = {
-  supabaseUrl: "",
-  supabaseKey: ""
+  supabaseUrl: "https://venojwqbuhuelgluxfqb.supabase.co",
+  supabaseKey: "sb_publishable_vTHFmtglWDRBFDzI4Oee6g_JGuzfyKq"
 };
