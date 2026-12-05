@@ -23,7 +23,9 @@ App de agenda de ordens de serviço, fotos/vídeos de obra, relatório em PDF e 
 ## Regras que não podem quebrar
 - **Nunca** colocar chave `secret`/`service_role` no repositório. Só a `sb_publishable_...` em `config.js`.
 - Toda tabela/bucket com RLS; nenhuma política para `anon`. Depois de mudar o banco, rodar `banco/03-verificar-seguranca.sql`.
-- Mudou qualquer arquivo publicado? Aumente `CACHE` em `sw.js`, senão os aparelhos ficam com a versão velha. O `sw.js` nunca intercepta requisições de outros domínios (Supabase) e busca `config.js` na rede primeiro.
+- `sw.js` segue o mesmo caminho do Caderno do Sensei: `icons/`, fontes (`.woff2`), ilustrações (`.jpg`), `jspdf.umd.min.js` e `supabase.js` saem direto do cache do aparelho; todo o resto (página, `nuvem.js`, `config.js`, manifest, logo) tenta a internet primeiro (até 3 s) e só depois usa a cópia salva. Nunca intercepta outros domínios (Supabase).
+- Mudou algo que sai do cache (ícones, fontes, imagens, bibliotecas)? Aumente `CACHE` em `sw.js`. Na dúvida, aumente sempre: é o que faz o aparelho baixar tudo de novo e recarregar sozinho.
+- Ícones ficam em `icons/` (`icon-180.png` é o do iPhone). Para trocar o ícone de um jeito que os aparelhos percebam, troque o arquivo **e** aumente `CACHE`. O iPhone só troca o ícone da tela inicial se a pessoa remover e adicionar o app de novo.
 - Dados de clientes e fotos de imóveis: LGPD. Não registrar dados reais em logs, issues ou commits.
 - O código é ES5/ES2017 em uma linha densa em vários trechos de `index.html`. Edite com cuidado e rode `node --check` no script extraído depois de mexer.
 
