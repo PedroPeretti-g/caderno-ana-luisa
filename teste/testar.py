@@ -71,5 +71,77 @@ with sync_playwright() as pw:
     b, pg, errs = abrir(pw, BE); entrar(pg)
     confere('leitura: abre sem gravar nada', not [l for l in BE.log if l[0] in ('POST', 'DELETE') and 'docs' in l[1]]); b.close()
 
+    # 5. dados da demonstração vão para o app real (mesmo aparelho e arquivo de backup)
+    def dialogos(pg, exemplos):
+        pg.on('dialog', lambda d: d.dismiss() if ('de exemplo' in d.message and not exemplos) else d.accept())
+    def escritorio(pg): pg.evaluate("location.hash='escritorio'"); pg.wait_for_timeout(800)
+    def sem_blob_local(docs):
+        refs = [f for d in docs.values() for f in (d.get('fotos') or []) + ([d['capa']] if d.get('capa') else [])]
+        return all(not ({'b', 'vb', 'd'} & set(f)) for f in refs), refs
+    b = pw.chromium.launch(**({'executable_path': CHROME} if CHROME else {}), args=['--no-sandbox'])
+    ctx = b.new_context(viewport={'width': 400, 'height': 860}, service_workers='block', accept_downloads=True)
+    pg = ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append('PAGEERROR ' + str(e)))
+    pg.goto('http://127.0.0.1:8765/index.html'); pg.wait_for_timeout(3600)
+    pg.get_by_text('Nova ordem').first.click(); pg.fill('#n-t', 'Visita feita na demo')
+    pg.locator('form .primary, form button[type=submit]').first.click(); pg.wait_for_timeout(1500)
+    pg.locator('input[type=file]').first.set_input_files(FOTO); pg.wait_for_timeout(2500)
+    escritorio(pg)
+    with pg.expect_download() as dl: pg.get_by_text('Salvar backup').click()
+    ZIP = '/tmp/caderno-backup-teste.zip'; dl.value.save_as(ZIP)
+    confere('demo: backup salvo', os.path.getsize(ZIP) > 1000)
+    BE = Backend()
+    pg.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=CFG))
+    pg.route('https://fake.supabase.co/**', BE.handle)
+    entrar(pg); escritorio(pg)
+    confere('importar: oferece trazer os dados do aparelho', pg.get_by_text('Trazer da demonstração deste aparelho').count() == 1)
+    dialogos(pg, exemplos=False)
+    pg.get_by_text('Trazer da demonstração deste aparelho').click(); pg.wait_for_timeout(4000)
+    ords = {k[1]: d for k, d in BE.docs.items() if k[0] == 'ordens'}
+    confere('importar (aparelho): ordem da demo no servidor', [d['titulo'] for d in ords.values()] == ['Visita feita na demo'], ords)
+    confere('importar (aparelho): exemplos ficaram de fora', not [k for k in BE.docs if k[1].startswith(('o-', 'p-'))])
+    ok, refs = sem_blob_local(BE.docs)
+    confere('importar (aparelho): foto enviada e referenciada', ok and len(refs) == 1 and refs[0].get('a') in BE.files and len(BE.files) == 1, (refs, list(BE.files)))
+    confere('importar (aparelho): aviso some depois', pg.get_by_text('Trazer da demonstração deste aparelho').count() == 0)
+    antes = dict(BE.docs); nfiles = len(BE.files)
+    pg.locator('input[accept*=zip]').set_input_files(ZIP); pg.wait_for_timeout(2500)
+    confere('importar de novo: não duplica', BE.docs == antes and len(BE.files) == nfiles)
+    confere('importar: sem erros', not errs, errs); b.close()
+
+    # 6. arquivo de backup em outro aparelho, com os exemplos
+    BE = Backend(); BE.docs[('ordens', 'oexistente1')] = {'n': 3, 'titulo': 'Já existia', 'fotos': []}
+    b, pg, errs = abrir(pw, BE); entrar(pg); escritorio(pg)
+    confere('arquivo: sem dados da demo no aparelho, não oferece trazer', pg.get_by_text('Trazer da demonstração deste aparelho').count() == 0)
+    dialogos(pg, exemplos=True)
+    pg.locator('input[accept*=zip]').set_input_files(ZIP); pg.wait_for_timeout(6000)
+    ords = {k[1]: d for k, d in BE.docs.items() if k[0] == 'ordens'}
+    confere('arquivo: ordens e projetos de exemplo entram', len(ords) == 10 and len([k for k in BE.docs if k[0] == 'projetos']) == 4, len(BE.docs))
+    confere('arquivo: datas relativas viram datas fixas', all('rel' not in d and d.get('data') for d in ords.values() if d['titulo'] != 'Já existia'))
+    confere('arquivo: números não repetem os que já existiam', sorted(d['n'] for d in ords.values()) == list(range(3, 13)), sorted(d['n'] for d in ords.values()))
+    ok, refs = sem_blob_local(BE.docs)
+    confere('arquivo: só a foto real vai para o armazenamento', ok and len(BE.files) == 1)
+    confere('arquivo: existente intacto', BE.docs[('ordens', 'oexistente1')]['titulo'] == 'Já existia')
+    confere('arquivo: sem erros', not errs, errs); b.close()
+
+    # 7. backup com vídeo (até 50 MB) e foto embutida no próprio dado
+    import zipfile, json as _j
+    VZ = '/tmp/caderno-backup-video.zip'
+    dados = {'app': 'caderno-ana-luisa', 'versao': 1, 'criado': '2026-12-01T12:00:00Z', 'projs': {},
+             'ordens': {'ovideo1': {'n': 1, 'titulo': 'Com vídeo', 'data': '2026-11-30', 'fotos': [
+                 {'id': 'f1', 'v': 1, 'vm': 'video/mp4', 'vd': 3, 'vb': 'v1', 'b': 'b1', 'c': 'Vídeo da obra', 'em': '2026-11-30T10:00:00Z'},
+                 {'id': 'f2', 'd': 'data:image/jpeg;base64,' + base64.b64encode(JPEG).decode(), 'c': 'Foto antiga', 'em': '2026-11-30T10:01:00Z'}],
+                 'hist': [], 'checklist': []}},
+             'midias': {'v1': {'arq': 'midia/v1.mp4', 'tipo': 'video/mp4'}, 'b1': {'arq': 'midia/b1.jpg', 'tipo': 'image/jpeg'}}}
+    with zipfile.ZipFile(VZ, 'w', zipfile.ZIP_STORED) as z:
+        z.writestr('dados.json', _j.dumps(dados)); z.writestr('midia/v1.mp4', b'\0' * 2048); z.writestr('midia/b1.jpg', JPEG)
+    BE = Backend(); b, pg, errs = abrir(pw, BE); entrar(pg); escritorio(pg); dialogos(pg, exemplos=False)
+    pg.locator('input[accept*=zip]').set_input_files(VZ); pg.wait_for_timeout(3000)
+    o = BE.docs.get(('ordens', 'ovideo1')) or {}
+    fs = o.get('fotos') or [{}, {}]
+    confere('vídeo: vídeo e capa enviados', fs[0].get('va') in BE.files and fs[0].get('a') in BE.files and len(BE.files[fs[0]['va']]) >= 2048, fs)
+    confere('vídeo: foto embutida enviada', fs[1].get('a') in BE.files and 'd' not in fs[1] and len(BE.files) == 3)
+    confere('vídeo: legenda e dados preservados', fs[0].get('c') == 'Vídeo da obra' and fs[0].get('vd') == 3 and o.get('n') == 1 and o.get('data') == '2026-11-30')
+    confere('vídeo: sem erros', not errs, errs); b.close()
+
 print('\nTudo certo.' if not falhas else '\nFalhas: %s' % falhas)
 sys.exit(1 if falhas else 0)

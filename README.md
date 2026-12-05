@@ -45,6 +45,30 @@ O mesmo código serve aos dois. Nada do modo real roda enquanto `config.js` esti
 8. **Teste**: abra o endereço, entre com cada conta, crie uma ordem, anexe uma foto, abra em outro aparelho.
 9. **Repositório privado**: só depois que tudo funcionar no endereço novo, Settings > General > Danger Zone > Change visibility > Private. O GitHub Pages gratuito para de servir o repositório nesse momento; o Cloudflare continua funcionando.
 
+### Trazer os dados da demonstração
+
+Quem registrou ordens, projetos, fotos ou vídeos na demonstração pode levar tudo para o app real, sem perder nada.
+
+**Antes de preencher o `config.js`** (quando ele é preenchido, o endereço da demonstração também vira o app real):
+
+1. No aparelho em que os dados foram registrados, abra a demonstração **do mesmo jeito que sempre abriu** (pelo ícone na tela inicial, se ela foi instalada; o app instalado e o navegador guardam dados separados).
+2. Vá em **Escritório > Backup dos dados > Salvar backup**. Sai um arquivo `caderno-ana-luisa-backup-AAAA-MM-DD.zip` com ordens, projetos, fotos e vídeos.
+3. Guarde o arquivo (Arquivos, e-mail para você mesma, Google Drive). Ele é a garantia: os dados continuam no aparelho, mas o arquivo é o que importa.
+
+**Depois que o app real estiver no ar:**
+
+4. Entre no app real com uma conta de **editor** e vá em **Escritório > Dados da demonstração > Importar backup da demonstração**. Escolha o arquivo `.zip`.
+5. O app pergunta se quer trazer também os **itens de exemplo** que vieram com a demonstração (projetos e ordens fictícios). Normalmente: **Cancelar** (deixa os exemplos de fora). Exemplo em que você anexou fotos suas entra de qualquer jeito.
+6. Confira o resumo (quantas ordens, projetos, fotos e vídeos) e toque **OK**. Deixe o app aberto até aparecer *Pronto*.
+
+Se o app real for aberto **no mesmo endereço e no mesmo aparelho** em que a demonstração foi usada, a tela Escritório mostra também o botão **Trazer da demonstração deste aparelho**, que faz o mesmo sem precisar do arquivo.
+
+O que acontece na importação:
+- Fotos e vídeos são enviados ao armazenamento do escritório; ordens e projetos vão para o banco e aparecem para toda a equipe.
+- Nada do que já está no app é apagado ou trocado. Importar de novo o mesmo arquivo não duplica nada; se a internet cair no meio, é só importar de novo que ele continua de onde parou.
+- Datas, horários, listas, histórico, notas, legendas e anotações das fotos vêm iguais. A numeração das ordens (OS-0001…) só muda se o app real já tiver ordens, para não repetir números.
+- Vídeo acima de 50 MB (limite do app real) entra como foto (a imagem de capa do vídeo) com um aviso na legenda; o vídeo original continua no arquivo de backup.
+
 ### Atualizar o app
 
 Edite os arquivos, aumente o número de `CACHE` em `sw.js` (`caderno-al-v10` para `v11`, e assim por diante) e dê push na `main`. O Cloudflare publica sozinho; nos aparelhos o app atualiza na abertura seguinte.
@@ -60,7 +84,7 @@ Crie (ou apague) o usuário em Authentication > Users e rode de novo `banco/02-m
 - **E-mails de recuperar senha**: o serviço de e-mail padrão do Supabase é limitado e só envia para membros da organização do Supabase. Para a equipe usar "esqueci minha senha" de forma confiável, configure um SMTP próprio (Resend, Brevo, Amazon SES etc.) em Authentication > Emails > SMTP Settings. Enquanto isso, quem esquecer a senha pode ter a senha trocada em Authentication > Users.
 - **Plano gratuito do Supabase**: 500 MB de banco, 1 GB de arquivos, e o projeto é pausado após 1 semana sem uso. Para uso diário do escritório, o plano Pro evita a pausa e inclui backups.
 - **Dados de clientes e fotos de imóveis**: trate com a LGPD (política de privacidade e termos de uso antes de divulgar; permissão dos clientes para guardar fotos e dados).
-- **Dados do modo demonstração** (salvos no aparelho) não passam para o app real. Se alguém registrou algo importante na demo, use *Salvar backup* na tela Escritório antes de configurar o `config.js`; o backup é só do modo demonstração.
+- **Dados do modo demonstração** (salvos no aparelho) não passam sozinhos para o app real. Veja *Trazer os dados da demonstração* abaixo.
 
 ## Testes
 
@@ -69,7 +93,7 @@ pip install playwright && playwright install chromium
 python3 teste/testar.py
 ```
 
-Abre o app em navegador sem interface, com um Supabase simulado (`teste/fake.py`), e confere: demonstração intacta, login, gravação de ordem e foto, volta após recarregar, sair, conta fora da equipe e acesso somente leitura. Para usar o Google Chrome já instalado: `CHROME=/caminho/do/chrome python3 teste/testar.py`.
+Abre o app em navegador sem interface, com um Supabase simulado (`teste/fake.py`), e confere: demonstração intacta, login, gravação de ordem e foto, volta após recarregar, sair, conta fora da equipe, acesso somente leitura e a passagem dos dados da demonstração para o app real (pelo aparelho e pelo arquivo de backup, com fotos e vídeos). Para usar o Google Chrome já instalado: `CHROME=/caminho/do/chrome python3 teste/testar.py`.
 
 ## Créditos e licenças
 
