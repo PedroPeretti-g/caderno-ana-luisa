@@ -5,7 +5,7 @@
      mais de 3 segundos ou faltar, abre a cópia salva. A cópia nova fica guardada para a próxima abertura.
    - Supabase e qualquer outro domínio: nunca passam por aqui.
    Para publicar uma versão nova: edite os arquivos, aumente o número abaixo e faça o push. */
-const CACHE = "caderno-al-v13";
+const CACHE = "caderno-al-v14";
 const SHELL = [
   "./",
   "index.html",
