@@ -27,7 +27,7 @@ O mesmo código serve aos dois. Nada do modo real roda enquanto `config.js` esti
 | `nuvem.js` | Conexão com o Supabase: tela de login, dados, fotos e vídeos |
 | `config.js` | URL e chave pública do Supabase (vazio = demonstração) |
 | `supabase.js` | Cliente oficial do Supabase (cópia local, sem CDN) |
-| `sw.js`, `manifest.webmanifest` | Instalação e modo sem internet |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Instalação, ícone e modo sem internet |
 | `_headers` | Cabeçalhos de segurança e cache (Cloudflare Pages) |
 | `banco/` | SQL do Supabase (não é usado pelo site) |
 | `teste/` | Testes no navegador com um Supabase simulado |
@@ -47,7 +47,9 @@ O mesmo código serve aos dois. Nada do modo real roda enquanto `config.js` esti
 
 ### Atualizar o app
 
-Edite os arquivos, aumente o número de `CACHE` em `sw.js` (`caderno-al-v10` para `v11`, e assim por diante) e dê push na `main`. O Cloudflare publica sozinho; nos aparelhos o app atualiza na abertura seguinte.
+Edite os arquivos, aumente o número de `CACHE` em `sw.js` (`caderno-al-v12` para `v13`, e assim por diante) e dê push na `main`. O Cloudflare publica sozinho. Nos aparelhos, a página e o código novos aparecem na abertura seguinte; o app também procura versão nova sempre que volta para a tela e recarrega sozinho quando ela chega.
+
+Ícone: no Android e no computador o ícone novo aparece sozinho (pode levar até um dia no Android). No iPhone, quem já instalou precisa remover o app da tela inicial e adicionar de novo pelo Safari.
 
 ### Entrou alguém novo na equipe, ou saiu
 

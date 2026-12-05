@@ -13,8 +13,8 @@
 <meta name="apple-mobile-web-app-title" content="Caderno AL">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <style>
 @font-face{font-family:'Manrope';src:url(manrope-latin-wght-normal.woff2) format('woff2');font-weight:200 800;font-style:normal;font-display:swap}
 @font-face{font-family:'Newsreader';src:url(newsreader-latin-wght-normal.woff2) format('woff2');font-weight:200 800;font-style:normal;font-display:swap}
@@ -1360,8 +1360,15 @@ async function boot(){
 boot();
 if('serviceWorker' in navigator){
   var tinhaSW=!!navigator.serviceWorker.controller,recarregou=false;
-  navigator.serviceWorker.addEventListener('controllerchange',function(){if(!tinhaSW||recarregou)return;recarregou=true;location.reload()});
-  window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').then(function(r){try{r.update()}catch(e){}}).catch(function(){})});
+  // Versão nova instalada: recarrega na hora se o app acabou de abrir ou está em segundo plano; senão, na próxima vez que voltar para ele (não perde o que está sendo digitado).
+  var abertoEm=Date.now(),pendente=false;
+  function recarregar(){if(recarregou)return;recarregou=true;location.reload()}
+  navigator.serviceWorker.addEventListener('controllerchange',function(){if(!tinhaSW)return;if(document.visibilityState!=='visible'||Date.now()-abertoEm<15000)recarregar();else pendente=true});
+  window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').then(function(r){
+    try{r.update()}catch(e){}
+    // App instalado fica aberto em segundo plano por dias: procura versão nova sempre que volta para a tela.
+    document.addEventListener('visibilitychange',function(){if(document.visibilityState!=='visible')return;if(pendente){recarregar();return}try{r.update()}catch(e){}});
+  }).catch(function(){})});
 }
 })();
 </script>
