@@ -18,6 +18,7 @@ App de agenda de ordens de serviço, fotos/vídeos de obra, relatório em PDF e 
 - Dados: tabela `docs (colecao, id, dados jsonb)`; coleções `ordens`, `projetos`, `meta`. Fotos/vídeos: bucket privado `anexos`, referenciados em `fotos[]` por `a` (foto), `va` (arquivo de vídeo). `fotoSrc()/videoSrc()` devolvem um endereço provisório (`...#a:ID` / `about:blank#v:ID`) e `nuvem.js` troca pelo definitivo quando o arquivo chega. Para anotar foto e gerar PDF use `fotoSrcP()` (espera o arquivo).
 - Tempo real: `onSnapshot` = busca inicial + canal Realtime (`docs`) + nova busca ao voltar para a aba ou à internet.
 - `REAL()` no `index.html` diz se está no modo real. Use-o sempre que o comportamento diferir (sem seed, vídeo até 50 MB, tela de Conta, etc.).
+- Migração demo → real: `importarDemo()` no `index.html` (tela Escritório, só modo real e editor). Lê o backup `.zip` da demo (ou `localStorage`/IndexedDB do próprio aparelho), envia `b`/`vb`/`d` ao bucket como `a`/`va`, troca `rel` por `data`, renumera `n` se já houver ordens, e só grava ids que ainda não existem (pode repetir sem duplicar). Exemplos (`buildSeed`) ficam de fora por padrão. Passo a passo no `README.md`.
 - `banco/*.sql`: esquema, membros e verificação de segurança. Qualquer mudança de esquema vira um arquivo novo numerado em `banco/` (nunca editar o que já foi rodado) e o Pedro roda no SQL Editor.
 
 ## Regras que não podem quebrar
@@ -30,7 +31,7 @@ App de agenda de ordens de serviço, fotos/vídeos de obra, relatório em PDF e 
 - O código é ES5/ES2017 em uma linha densa em vários trechos de `index.html`. Edite com cuidado e rode `node --check` no script extraído depois de mexer.
 
 ## Como testar
-`python3 teste/testar.py` (precisa de `playwright`). Usa `teste/fake.py` para simular o Supabase: demonstração intacta, login, ordem, foto, recarregar, sair, conta fora da equipe e somente leitura. Rode antes de dar push. Não dá para testar Realtime e e-mail de recuperar senha nesse simulador; teste no projeto Supabase de verdade.
+`python3 teste/testar.py` (precisa de `playwright`). Usa `teste/fake.py` para simular o Supabase: demonstração intacta, login, ordem, foto, recarregar, sair, conta fora da equipe, somente leitura e importação dos dados da demonstração. Rode antes de dar push. Não dá para testar Realtime e e-mail de recuperar senha nesse simulador; teste no projeto Supabase de verdade.
 
 ## Estado (23/11/2026)
 Código pronto e testado com o Supabase simulado. Pendente, depende do Pedro: criar o projeto Supabase, rodar os SQL, preencher `config.js`, criar o projeto no Cloudflare Pages, ajustar as URLs no Supabase e, por último, tornar o repositório privado. Passo a passo no `README.md`.

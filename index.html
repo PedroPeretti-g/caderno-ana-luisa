@@ -1203,7 +1203,7 @@ function viewProjeto(){
     if(!arm){arm=true;del.textContent='Toque de novo para confirmar';del.classList.add('armed');setTimeout(function(){arm=false;del.textContent='Excluir projeto';del.classList.remove('armed')},4000);return}
     lista().forEach(function(o){if(o.proj===id){o.proj=null;logH(o,'Projeto "'+p.nome+'" excluído; ordem ficou sem projeto');saveOrdem(o.__id,true)}});
     (p.fotos||[]).forEach(function(ft){if(ft&&ft.b){idbDel(ft.b);delete BURL[ft.b]}if(ft&&ft.vb){idbDel(ft.vb);delete BURL[ft.vb]}});
-    delete S.projs[id];removeDoc('projetos/'+id);localSave();go('projetos');toast('Projeto excluído')}});
+    delete S.projs[id];removeDoc('projetos/'+id);go('projetos');toast('Projeto excluído')}});
   f.appendChild(del);
   return f;
 }
@@ -1287,6 +1287,96 @@ async function restaurarBackup(file){
   }
 }
 
+/* ---------- trazer dados da demonstração para o app real ---------- */
+/* Lê um backup .zip da demonstração (ou os dados da demonstração guardados neste aparelho),
+   envia fotos e vídeos ao armazenamento e grava ordens e projetos no servidor.
+   Não apaga nada: o que já está no app fica como está, e rodar de novo não duplica. */
+var LS_IMP='peretti.demo.importado';
+function demoLocal(){try{var j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&j.ordens&&j.projs)return j}catch(e){}return null}
+function midiaPropria(x){return !!x&&((x.fotos||[]).some(function(f){return f&&(f.b||f.vb||f.d)})||!!(x.capa&&(x.capa.b||x.capa.d)))}
+function demoTemDados(d){var sd=buildSeed();return Object.keys(d.ordens).some(function(k){return !sd.ordens[k]||midiaPropria(d.ordens[k])})||Object.keys(d.projs).some(function(k){return !sd.projetos[k]||midiaPropria(d.projs[k])})}
+async function idbGet(id){var db=await idb();if(!db)return null;return new Promise(function(res){try{var rq=db.transaction('fotos','readonly').objectStore('fotos').get(id);rq.onsuccess=function(){res(rq.result||null)};rq.onerror=function(){res(null)}}catch(e){res(null)}})}
+function planoDemo(d){
+  var sd=buildSeed(),o={},p={},ex={o:{},p:{}},nEx=0,ja=0,usa={};
+  Object.keys(d.ordens).forEach(function(k){var x=d.ordens[k];if(!x)return;if(S.ordens[k]){ja++;return}if(sd.ordens[k]&&!midiaPropria(x)){ex.o[k]=x;nEx++;return}o[k]=x});
+  Object.keys(o).forEach(function(k){if(o[k].proj)usa[o[k].proj]=1});
+  Object.keys(d.projs).forEach(function(k){var x=d.projs[k];if(!x)return;if(S.projs[k]){ja++;return}if(sd.projetos[k]&&!midiaPropria(x)&&!usa[k]){ex.p[k]=x;nEx++;return}p[k]=x});
+  return {o:o,p:p,ex:ex,nEx:nEx,ja:ja};
+}
+function plural(n,um,varios){return n+' '+(n===1?um:varios)}
+async function importarDemo(d,getBlob,origem){
+  if(S.importando){toast('A importação já está em andamento.');return}
+  if(!REAL()||!CAP.db||!useAssets()||S.ro){toast('Sua conta não pode gravar dados neste app.',true);return}
+  var pl=planoDemo(d);
+  if(pl.nEx&&window.confirm('A demonstração tem '+plural(pl.nEx,'item de exemplo','itens de exemplo')+' (projetos e ordens fictícios que vieram com ela).\n\nOK = trazer os exemplos também\nCancelar = deixar os exemplos de fora (recomendado)')){
+    Object.keys(pl.ex.o).forEach(function(k){pl.o[k]=pl.ex.o[k]});Object.keys(pl.ex.p).forEach(function(k){pl.p[k]=pl.ex.p[k]});
+  }
+  var po=Object.keys(pl.p),oo=Object.keys(pl.o),total=po.length+oo.length;
+  if(!total){toast(pl.ja?'Nada novo para trazer: tudo já está no app.':'Não há dados da demonstração para trazer.');return}
+  var nF=0,nV=0,grandes=0,faltam=0,todos=po.map(function(k){return pl.p[k]}).concat(oo.map(function(k){return pl.o[k]}));
+  for(var i=0;i<todos.length;i++){var fs=todos[i].fotos||[];for(var j=0;j<fs.length;j++){var f=fs[j];if(!f)continue;
+    if(f.vb){nV++;var vb=await getBlob(f.vb);if(!vb)faltam++;else if(vb.size>MAX_VIDEO)grandes++}
+    else if(f.b||f.d){nF++;if(f.b&&!(await getBlob(f.b)))faltam++}}}
+  var txt='Trazer para o app da equipe:\n\n'+plural(oo.length,'ordem','ordens')+', '+plural(po.length,'projeto','projetos')+', '+plural(nF,'foto','fotos')+' e '+plural(nV,'vídeo','vídeos')+'.\n\n'+
+    (grandes?plural(grandes,'vídeo passa','vídeos passam')+' de 50 MB, o limite do app: '+(grandes===1?'entra':'entram')+' só como foto (a imagem de capa do vídeo).\n\n':'')+
+    (faltam?plural(faltam,'foto ou vídeo não foi encontrado','fotos ou vídeos não foram encontrados')+' '+(origem==='arquivo'?'no backup':'neste aparelho')+' e não vai aparecer.\n\n':'')+
+    (pl.ja?plural(pl.ja,'item já estava','itens já estavam')+' no app e '+(pl.ja===1?'fica':'ficam')+' como está.\n\n':'')+
+    'Nada do que já está no app é apagado. Todos da equipe vão ver esses dados. Pode levar alguns minutos: deixe o app aberto até o aviso de pronto.';
+  if(!window.confirm(txt))return;
+  S.importando=true;var up={},feitos=0;
+  function passo(){toast('Trazendo da demonstração… '+feitos+' de '+total)}
+  async function subir(chave,b,tipo){if(!up[chave]){var r=await CAP.assets.upload(b,{type:tipo});up[chave]=r.id}return up[chave]}
+  async function conv(f){
+    if(!f)return;
+    if(f.vb){var vb=await getBlob(f.vb);
+      if(vb&&vb.size<=MAX_VIDEO)f.va=await subir('v:'+f.vb,vb,f.vm||vb.type||'video/mp4');
+      else{delete f.v;delete f.vm;delete f.vd;f.c=(f.c?f.c+' ':'')+(vb?'(vídeo acima de 50 MB, não enviado)':'(vídeo não encontrado)')}
+      delete f.vb;
+    }
+    if(f.b){var b=await getBlob(f.b);if(b){f.a=await subir('b:'+f.b,b,b.type||'image/jpeg');delete f.b}}
+    else if(f.d&&!f.a){var bd=await (await fetch(f.d)).blob();f.a=await subir('d:'+f.d,bd,bd.type||'image/jpeg');delete f.d}
+  }
+  try{
+    passo();
+    for(var a=0;a<po.length;a++){
+      var k=po[a],x=clone(pl.p[k]),ff=x.fotos||[];
+      for(var b1=0;b1<ff.length;b1++)await conv(ff[b1]);
+      if(x.capa)await conv(x.capa);
+      await CAP.db.doc('projetos/'+k).set(x);S.projs[k]=x;feitos++;passo();
+    }
+    var base=0;Object.keys(S.ordens).forEach(function(q){var n=S.ordens[q].n||0;if(n>base)base=n});
+    var dia0=d.criado?(function(){var t=new Date(d.criado);return isNaN(t.getTime())?hoje():iso(t)})():hoje();
+    oo.sort(function(p1,p2){return (pl.o[p1].n||0)-(pl.o[p2].n||0)});
+    for(var c=0;c<oo.length;c++){
+      var ko=oo[c],y=clone(pl.o[ko]),fo=y.fotos||[];
+      if(base)y.n=base+c+1;
+      if(y.rel!=null){y.data=addDays(dia0,y.rel);delete y.rel}
+      for(var e=0;e<fo.length;e++)await conv(fo[e]);
+      await CAP.db.doc('ordens/'+ko).set(y);S.ordens[ko]=y;feitos++;passo();
+    }
+    if(origem==='aparelho'){try{localStorage.setItem(LS_IMP,nowIso())}catch(er){}}
+    S.importando=false;setSync('ok');render();
+    toast('Pronto: '+plural(oo.length,'ordem','ordens')+' e '+plural(po.length,'projeto','projetos')+' trazidos da demonstração.');
+  }catch(er){
+    S.importando=false;render();
+    toast('A importação parou ('+feitos+' de '+total+' itens entraram). Verifique a internet e importe de novo: o que já entrou não é repetido.',true);
+  }
+}
+async function importarArquivoDemo(file){
+  try{
+    var z=await zipRead(file);
+    if(!z['dados.json'])throw erro('invalido');
+    var d=JSON.parse(await z['dados.json'].text());
+    if(!d||d.app!=='caderno-ana-luisa'||!d.ordens||!d.projs)throw erro('invalido');
+    var mid=d.midias||{};
+    await importarDemo(d,function(id){var m=mid[id],p=m&&z[m.arq];return p?p.slice(0,p.size,m.tipo||'application/octet-stream'):null},'arquivo');
+  }catch(e){toast(e&&e.code==='invalido'?'Esse arquivo não é um backup do Caderno.':'Não foi possível ler o arquivo de backup.',true)}
+}
+async function importarAparelhoDemo(){
+  var d=demoLocal();if(!d){toast('Não há dados da demonstração neste aparelho.');return}
+  await importarDemo({ordens:d.ordens,projs:d.projs,criado:null},idbGet,'aparelho');
+}
+
 /* ---------- escritório ---------- */
 function viewEscritorio(){
   var f=h('div',{class:'content'});
@@ -1311,11 +1401,24 @@ function viewEscritorio(){
     ct.appendChild(h('p',{class:'micro muted mt8',text:nuvem.papel==='editor'?'Acesso para ver e editar.':'Acesso somente para ver.'}));
     ct.appendChild(h('button',{class:'secondary mt16',type:'button',onclick:function(){nuvem.sair()},text:'Sair deste aparelho'}));
     f.appendChild(ct);
+    if(!S.ro){
+      f.appendChild(h('div',{class:'sectionhead'},h('h2',{text:'Dados da demonstração'})));
+      var im=h('div',{class:'card'}),fim=h('input',{type:'file',accept:'.zip,application/zip',style:'display:none','aria-label':'Escolher arquivo de backup da demonstração',onchange:function(){var fl=fim.files&&fim.files[0];fim.value='';if(fl)importarArquivoDemo(fl)}});
+      var dl=demoLocal(),ja=null;try{ja=localStorage.getItem(LS_IMP)}catch(e){}
+      if(dl&&!ja&&demoTemDados(dl)){
+        im.appendChild(h('p',{class:'small',text:'Este aparelho tem dados que você registrou na demonstração. Você pode trazê-los para o app da equipe.'}));
+        im.appendChild(h('button',{class:'primary mt16',type:'button',onclick:importarAparelhoDemo},'Trazer da demonstração deste aparelho'));
+      }
+      im.appendChild(h('p',{class:'small'+(dl&&!ja&&demoTemDados(dl)?' mt16':''),text:'Tem um arquivo de backup da demonstração (caderno-ana-luisa-backup-….zip)? Importe aqui para trazer as ordens, os projetos, as fotos e os vídeos. Nada do que já está no app é apagado.'}));
+      im.appendChild(h('button',{class:'secondary mt8',type:'button',onclick:function(){fim.click()},text:'Importar backup da demonstração'}));
+      im.appendChild(fim);
+      f.appendChild(im);
+    }
   }
   if(S.demo){
     f.appendChild(h('div',{class:'sectionhead'},h('h2',{text:'Backup dos dados'})));
     var bk=h('div',{class:'card'}),fin=h('input',{type:'file',style:'display:none','aria-label':'Escolher arquivo de backup',onchange:function(){var fl=fin.files&&fin.files[0];fin.value='';if(fl)restaurarBackup(fl)}});
-    bk.appendChild(h('p',{class:'small',text:'Guarda tudo em um arquivo: ordens, projetos, fotos e vídeos. Salve esse arquivo em Arquivos ou envie para você mesma antes de reinstalar o app ou trocar de aparelho.'}));
+    bk.appendChild(h('p',{class:'small',text:'Guarda tudo em um arquivo: ordens, projetos, fotos e vídeos. Salve esse arquivo em Arquivos ou envie para você mesma antes de reinstalar o app ou trocar de aparelho. O mesmo arquivo serve para levar seus dados para o app do escritório (tela Escritório > Importar backup da demonstração).'}));
     bk.appendChild(h('button',{class:'primary mt16',type:'button',onclick:salvarBackup},icon('file',18),'Salvar backup'));
     bk.appendChild(h('button',{class:'secondary mt8',type:'button',onclick:function(){fin.click()},text:'Restaurar backup'}));
     bk.appendChild(fin);
