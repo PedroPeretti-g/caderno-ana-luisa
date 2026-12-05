@@ -481,7 +481,7 @@ function fromHash(){
   var x=(location.hash||'').replace('#','');
   var m=x.match(/^(ordem|relatorio|projeto|relprojeto)-(.+)$/);
   if(m){S.view=m[1];S.id=m[2]}
-  else if(['hoje','agenda','projetos','escritorio'].indexOf(x)>=0){S.view=x;S.id=null}
+  else if(['hoje','agenda','projetos','escritorio','biblioteca'].indexOf(x)>=0){S.view=x;S.id=null}
 }
 window.addEventListener('hashchange',function(){fromHash();render()});
 
@@ -556,7 +556,7 @@ function viewHoje(){
   if(!dl.length)f.appendChild(h('div',{class:'empty',text:'Nada marcado para este dia.'}));
   else{var box=h('div',{});dl.forEach(function(o){box.appendChild(linhaOrdem(o))});f.appendChild(box)}
   // projetos
-  var ps=Object.keys(S.projs);
+  var ps=ativos();
   f.appendChild(h('div',{class:'sectionhead'},h('h2',{text:'Seus projetos'}),h('button',{class:'textbtn',type:'button',onclick:function(){go('projetos')},text:'Ver todos'})));
   var card=h('div',{class:'softcard'});
   ps.slice(0,3).forEach(function(k){var p=S.projs[k],pc=avanco(p);
@@ -564,7 +564,7 @@ function viewHoje(){
   if(!ps.length)card.appendChild(h('p',{class:'small muted',text:'Nenhum projeto ainda.'}));
   f.appendChild(card);
   var rec=[];
-  Object.keys(S.projs).forEach(function(k){(S.projs[k].fotos||[]).forEach(function(x){rec.push({f:x,pid:k})})});
+  ativos().forEach(function(k){(S.projs[k].fotos||[]).forEach(function(x){rec.push({f:x,pid:k})})});
   L.forEach(function(o){(o.fotos||[]).forEach(function(x){rec.push({f:x,pid:o.proj,oid:o.__id})})});
   rec.sort(function(a,b){return (b.f.em||'')<(a.f.em||'')?-1:1});rec=rec.slice(0,6);
   if(rec.length){
@@ -618,7 +618,7 @@ function novaOrdem(opts){
   var selT=h('select',{'aria-label':'Tipo',onchange:function(){f.tipo=selT.value}});Object.keys(TIPOS).forEach(function(k){selT.appendChild(h('option',{value:k,text:TIPOS[k]}))});selT.value=f.tipo;
   var inC=h('input',{value:f.cliente,oninput:function(){f.cliente=inC.value}}),inL=h('input',{value:f.local,oninput:function(){f.local=inL.value}});
   var selP=h('select',{'aria-label':'Projeto',onchange:function(){f.proj=selP.value;fromProj();inC.value=f.cliente;inL.value=f.local}},h('option',{value:'',text:'Sem projeto'}));
-  Object.keys(S.projs).forEach(function(k){selP.appendChild(h('option',{value:k,text:S.projs[k].nome}))});selP.value=f.proj;
+  Object.keys(S.projs).forEach(function(k){if(S.projs[k].arquivado&&k!==f.proj)return;selP.appendChild(h('option',{value:k,text:S.projs[k].nome+(S.projs[k].arquivado?' (Biblioteca)':'')}))});selP.value=f.proj;
   var form=h('form',{class:'fgrid',onsubmit:function(ev){ev.preventDefault();salvar()}},
     h('label',{class:'field full'},'Título',inT),h('label',{class:'field full'},'Tipo',selT),h('label',{class:'field full'},'Projeto',selP),
     h('label',{class:'field'},'Cliente',inC),h('label',{class:'field'},'Local',inL),
@@ -1116,6 +1116,8 @@ async function pdfRel(R){
 
 /* ---------- projetos ---------- */
 function coverSrc(p){return p&&p.capa?fotoSrc(p.capa):''}
+function ativos(){return Object.keys(S.projs).filter(function(k){return !S.projs[k].arquivado})}
+function naBiblioteca(){return Object.keys(S.projs).filter(function(k){return !!S.projs[k].arquivado}).sort(function(a,b){return (S.projs[b].arquivado||'')<(S.projs[a].arquivado||'')?-1:1})}
 function avanco(p){var s=0;(p.etapas||[]).forEach(function(e){if(e.st==='Entregue')s+=e.pct;else if(e.st==='Em andamento')s+=e.pct*0.4});return Math.round(Math.min(100,s))}
 function etapaAtual(p){var e=(p.etapas||[]).filter(function(x){return x.st==='Em andamento'})[0]||(p.etapas||[]).filter(function(x){return x.st==='A fazer'})[0];return e?e.n:'Todas as etapas entregues'}
 function honCalc(p){
@@ -1124,12 +1126,12 @@ function honCalc(p){
   return {horas:horas,pct:pct,total:total,vh:vh,meta:meta,st:vh>=meta?'ok':(vh>=0.8*meta?'warn':'bad'),nec:p.area>0?meta*horas/p.area:0};
 }
 function viewProjetos(){
-  var f=h('div',{class:'content'}),ks=Object.keys(S.projs);
+  var f=h('div',{class:'content'}),ks=ativos(),nb=naBiblioteca().length;
   f.appendChild(h('h1',{},'Seus',h('br'),'projetos.'));
   f.appendChild(h('p',{class:'small muted mt8',text:'Etapas, programa de necessidades e honorários de cada projeto.'}));
   f.appendChild(h('button',{class:'primary mt16',type:'button',onclick:function(){novoProjeto()}},icon('plus',18),'Novo projeto'));
   if(!S.ready)f.appendChild(h('div',{class:'empty',text:'Carregando…'}));
-  else if(!ks.length)f.appendChild(h('div',{class:'empty',text:'Nenhum projeto ainda. Toque em Novo projeto para começar.'}));
+  else if(!ks.length)f.appendChild(h('div',{class:'empty',text:nb?'Nenhum projeto em andamento. Os concluídos estão na Biblioteca.':'Nenhum projeto ainda. Toque em Novo projeto para começar.'}));
   ks.forEach(function(k){var p=S.projs[k],pc=avanco(p),n=lista().filter(function(o){return o.proj===k&&aberta(o)}).length;
     f.appendChild(h('button',{class:'proj',type:'button',onclick:function(){go('projeto',k)}},
       coverSrc(p)?h('img',{class:'cover',src:coverSrc(p),alt:'Foto de capa de '+p.nome,loading:'lazy'}):null,
@@ -1137,13 +1139,45 @@ function viewProjetos(){
       h('h2',{text:p.nome}),h('p',{class:'small muted',text:p.cliente+' · '+etapaAtual(p)}),
       h('div',{class:'row mt16'},h('div',{class:'progress',style:'flex:1'},h('span',{style:'width:'+pc+'%'})),h('b',{class:'small',text:pc+'%'}))));
   });
+  if(S.ready){f.appendChild(h('div',{class:'sectionhead'},h('h2',{text:'Biblioteca'})));
+    f.appendChild(h('button',{class:'lineitem',type:'button',id:'abrir-biblioteca',onclick:function(){go('biblioteca')}},h('span',{class:'symbol'},icon('folder')),h('span',{class:'meta'},h('strong',{text:'Projetos concluídos'}),h('p',{text:nb?(nb===1?'1 projeto guardado':nb+' projetos guardados'):'Nenhum projeto guardado ainda'})),h('span',{class:'pill sm',text:'Abrir'})))}
   return f;
+}
+function viewBiblioteca(){
+  var f=h('div',{class:'content'}),ks=naBiblioteca();
+  f.appendChild(h('div',{class:'row'},h('button',{class:'iconbtn',type:'button','aria-label':'Voltar',onclick:function(){go('projetos')}},icon('back',22)),h('span',{class:'pill',text:ks.length===1?'1 projeto':ks.length+' projetos'})));
+  f.appendChild(h('h1',{class:'mt8'},'Biblioteca.'));
+  f.appendChild(h('p',{class:'small muted mt8',text:'Projetos concluídos ficam guardados aqui, com etapas, fotos, relatórios e ordens. Nada é apagado. Toque em um projeto para consultar ou para trazê-lo de volta.'}));
+  if(!S.ready){f.appendChild(h('div',{class:'empty',text:'Carregando…'}));return f}
+  if(!ks.length){f.appendChild(h('div',{class:'empty',text:'A biblioteca está vazia. Para guardar um projeto concluído, abra o projeto e toque em Guardar na Biblioteca, no fim da página.'}));return f}
+  var busca=h('input',{type:'search',placeholder:'Procurar por nome, cliente ou local','aria-label':'Procurar na biblioteca',style:'width:100%;min-height:48px;border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--card);margin-top:16px',oninput:desenhar});
+  var lb=h('div',{});
+  function sem(x){return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+  function desenhar(){clr(lb);var q=sem(busca.value.trim()),n=0;
+    ks.forEach(function(k){var p=S.projs[k];if(!p)return;if(q&&sem(p.nome+' '+p.cliente+' '+p.local+' '+p.tipo).indexOf(q)<0)return;n++;
+      lb.appendChild(h('button',{class:'proj',type:'button',onclick:function(){go('projeto',k)}},
+        coverSrc(p)?h('img',{class:'cover',src:coverSrc(p),alt:'Foto de capa de '+p.nome,loading:'lazy'}):null,
+        h('div',{class:'row'},h('span',{class:'eyebrow muted',text:(p.tipo||'')+' · '+fmt(p.area,0)+' m²'}),h('span',{class:'pill sm',text:'Guardado em '+dataCurta(p.arquivado)})),
+        h('h2',{text:p.nome}),h('p',{class:'small muted',text:(p.cliente||'')+(p.local?' · '+p.local:'')})))});
+    if(!n)lb.appendChild(h('div',{class:'empty',text:'Nada encontrado.'}))}
+  if(ks.length>3)f.appendChild(busca);
+  desenhar();f.appendChild(lb);
+  return f;
+}
+function dataCurta(iso){var d=new Date(iso);return isNaN(d)?'':pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()}
+function guardarProjeto(id,guardar){
+  var p=S.projs[id];if(!p)return;
+  if(guardar)p.arquivado=new Date().toISOString();else delete p.arquivado;
+  saveProj(id,true);
+  if(guardar){go('biblioteca');toast('Projeto guardado na Biblioteca')}else{go('projeto',id);toast('Projeto de volta em Projetos')}
 }
 function viewProjeto(){
   var id=S.id,p=S.projs[id],f=h('div',{class:'content'});
   if(!S.ready){f.appendChild(h('div',{class:'empty',text:'Carregando…'}));return f}
   if(!p){f.appendChild(h('div',{class:'empty'},h('p',{text:'Este projeto não existe mais.'}),h('button',{class:'secondary mt16',type:'button',onclick:function(){go('projetos')},text:'Voltar'})));return f}
-  f.appendChild(h('div',{class:'row'},h('button',{class:'iconbtn',type:'button','aria-label':'Voltar',onclick:function(){go('projetos')}},icon('back',22)),h('span',{class:'pill',text:p.tipo})));
+  f.appendChild(h('div',{class:'row'},h('button',{class:'iconbtn',type:'button','aria-label':'Voltar',onclick:function(){go(p.arquivado?'biblioteca':'projetos')}},icon('back',22)),h('span',{class:'pill',text:p.tipo})));
+  if(p.arquivado)f.appendChild(h('div',{class:'softcard mt16',id:'aviso-biblioteca'},h('p',{class:'small'},h('b',{text:'Este projeto está na Biblioteca'}),' desde '+dataCurta(p.arquivado)+'. Ele não aparece na tela de Projetos, mas tudo continua salvo.'),
+    h('button',{class:'secondary mt8',type:'button',id:'restaurar-projeto',onclick:function(){guardarProjeto(id,false)},text:'Trazer de volta para Projetos'})));
   f.appendChild(h('p',{class:'eyebrow muted mt8',text:p.cliente+' · '+(p.local||'')}));f.appendChild(h('h1',{class:'mt8',text:p.nome}));
   var pc=avanco(p);
   var cov=coverSrc(p);
@@ -1196,6 +1230,15 @@ function viewProjeto(){
     var a=$('p-pc');if(a)a.textContent=avanco(p)+'%';var e=$('p-et');if(e)e.textContent=etapaAtual(p);
   }
   upd();
+  // biblioteca
+  var abertas=lista().filter(function(o){return o.proj===id&&aberta(o)}).length;
+  f.appendChild(h('div',{class:'sectionhead'},h('h2',{text:'Biblioteca'})));
+  if(p.arquivado)f.appendChild(h('button',{class:'secondary',type:'button',style:'width:100%',onclick:function(){guardarProjeto(id,false)},text:'Trazer de volta para Projetos'}));
+  else{f.appendChild(h('p',{class:'small muted',text:'Projeto concluído? Guarde na Biblioteca. Ele sai da tela de Projetos, mas continua salvo com fotos, relatórios e ordens, e pode voltar quando quiser.'+(abertas===1?' A ordem aberta dele continua na agenda.':abertas?' As '+abertas+' ordens abertas dele continuam na agenda.':'')}));
+    var armG=false,gb=h('button',{class:'secondary mt8',type:'button',id:'guardar-projeto',style:'width:100%',text:'Guardar na Biblioteca',onclick:function(){
+      if(!armG){armG=true;gb.textContent='Toque de novo para guardar';setTimeout(function(){armG=false;gb.textContent='Guardar na Biblioteca'},4000);return}
+      guardarProjeto(id,true)}});
+    f.appendChild(gb)}
   // excluir projeto
   var nOrd=lista().filter(function(o){return o.proj===id}).length;
   f.appendChild(h('p',{class:'micro muted mt16',text:'Excluir apaga o projeto, as etapas, o programa e as fotos dele.'+(nOrd?' As '+nOrd+(nOrd===1?' ordem ligada':' ordens ligadas')+' a ele continuam na agenda, sem projeto.':'')}));
@@ -1342,7 +1385,7 @@ function render(){
   var nav=clr($('nav'));nav.style.display=tabView?'flex':'none';
   if(tabView)NAVS.forEach(function(n){nav.appendChild(h('button',{type:'button',current:v===n[0],onclick:function(){go(n[0])}},icon(n[1],20),n[2]))});
   clr(root);
-  var node=v==='hoje'?viewHoje():v==='agenda'?viewAgenda():v==='projetos'?viewProjetos():v==='escritorio'?viewEscritorio():v==='ordem'?viewOrdem():v==='relatorio'?viewRelatorio():v==='relprojeto'?viewRelProjeto():viewProjeto();
+  var node=v==='hoje'?viewHoje():v==='agenda'?viewAgenda():v==='projetos'?viewProjetos():v==='escritorio'?viewEscritorio():v==='ordem'?viewOrdem():v==='relatorio'?viewRelatorio():v==='relprojeto'?viewRelProjeto():v==='biblioteca'?viewBiblioteca():viewProjeto();
   root.appendChild(node);
   if(v===S.last)window.scrollTo(0,y);S.last=v;
 }

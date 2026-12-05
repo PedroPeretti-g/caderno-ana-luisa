@@ -17,6 +17,7 @@ App de agenda de ordens de serviço, fotos/vídeos de obra, relatório em PDF e 
 - `nuvem.js`: implementa essa mesma interface em cima do Supabase e mostra a tela de login. Só ativa se `config.js` tiver URL e chave (`window.nuvem.ativa`). No `boot()` do `index.html`, `nuvem.iniciar()` faz o login e define `window.claude.use`, e o resto do app segue o caminho que já existia.
 - Dados: tabela `docs (colecao, id, dados jsonb)`; coleções `ordens`, `projetos`, `meta`. Fotos/vídeos: bucket privado `anexos`, referenciados em `fotos[]` por `a` (foto), `va` (arquivo de vídeo). `fotoSrc()/videoSrc()` devolvem um endereço provisório (`...#a:ID` / `about:blank#v:ID`) e `nuvem.js` troca pelo definitivo quando o arquivo chega. Para anotar foto e gerar PDF use `fotoSrcP()` (espera o arquivo).
 - Tempo real: `onSnapshot` = busca inicial + canal Realtime (`docs`) + nova busca ao voltar para a aba ou à internet.
+- Biblioteca: projeto concluído ganha o campo `arquivado` (data ISO) e sai de Projetos, de Hoje e da lista de projetos da nova ordem; fica em `#biblioteca` e pode voltar. Nada é apagado (só muda o campo, não precisa de SQL). Use `ativos()` quando listar projetos na tela principal.
 - `REAL()` no `index.html` diz se está no modo real. Use-o sempre que o comportamento diferir (sem seed, vídeo até 50 MB, tela de Conta, etc.).
 - `banco/*.sql`: esquema, membros e verificação de segurança. Qualquer mudança de esquema vira um arquivo novo numerado em `banco/` (nunca editar o que já foi rodado) e o Pedro roda no SQL Editor.
 
