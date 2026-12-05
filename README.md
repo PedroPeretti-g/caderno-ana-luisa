@@ -71,7 +71,7 @@ O que acontece na importação:
 
 ### Atualizar o app
 
-Edite os arquivos, aumente o número de `CACHE` em `sw.js` (`caderno-al-v12` para `v13`, e assim por diante) e dê push na `main`. O Cloudflare publica sozinho. Nos aparelhos, a página e o código novos aparecem na abertura seguinte; o app também procura versão nova sempre que volta para a tela e recarrega sozinho quando ela chega.
+Edite os arquivos, aumente o número de `CACHE` em `sw.js` (`caderno-al-v16` para `v17`, e assim por diante) e dê push na `main`. O Cloudflare publica sozinho. Nos aparelhos, a página e o código novos aparecem na abertura seguinte; o app também procura versão nova sempre que volta para a tela e recarrega sozinho quando ela chega.
 
 Ícone: no Android e no computador o ícone novo aparece sozinho (pode levar até um dia no Android). No iPhone, quem já instalou precisa remover o app da tela inicial e adicionar de novo pelo Safari.
 
